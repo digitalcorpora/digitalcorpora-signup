@@ -1,0 +1,30 @@
+# Shared field names for the AWS, HTTP, and OAuth dictionaries at service boundaries.
+# API Gateway and Cognito use case-sensitive keys in their JSON envelopes.
+# Routes, callbacks and queue processing import these names when reading responses.
+# DynamoDB record models remain defined in store.py independently of wire fields.
+# These constants contain protocol vocabulary only, never runtime configuration.
+MESSAGE = "message"
+REQUEST_ID = "id"
+NEXT_TOKEN = "NextToken"
+HEADERS = "headers"
+OAUTH_CLIENT_ID = "client_id"
+ACTION = "action"
+COOKIES = "cookies"
+STATUS_CODE = "statusCode"
+REDIRECT_URI = "redirect_uri"
+STATE = "state"
+CACHE_CONTROL = "cache-control"
+REFERRER_POLICY = "referrer-policy"
+ENABLED = "Enabled"
+AUTH_CODE = "code"
+VALUE = "Value"
+NAME = "Name"
+BODY = "body"
+BASE64_ENCODED = "isBase64Encoded"
+CONTENT_TYPE = "content-type"
+CHOICE = "choice"
+CODE = "Code"
+ERROR = "Error"
+S = "S"
+ITEM = "Item"
+PK = "pk"

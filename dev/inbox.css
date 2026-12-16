@@ -1,0 +1,15 @@
+/* Controls for the local inbox, using the shared request-service colors.
+ * Search and selection wrap onto separate lines on narrow screens.
+ * The selected view has a visible underline as well as its ARIA state.
+ * The message table scrolls inside its region on narrow screens.
+ * Only the local inbox loads these styles.
+ */
+.inbox-actions,.inbox-controls,#inbox-filters [role=tablist] {display:flex;flex-wrap:wrap;align-items:end;gap:.6rem 1rem}
+.inbox-actions {justify-content:space-between;align-items:center;margin-bottom:1.25rem}
+.inbox-controls {margin-bottom:1rem}
+.inbox-controls label:first-child {flex:1 1 15rem}
+#inbox-filters [role=tablist] {gap:0;border-bottom:1px solid var(--rule)}
+#inbox-filters [role=tab] {padding:.6rem .75rem;color:var(--blue);background:white;border:0;border-bottom:3px solid transparent;cursor:pointer}
+#inbox-filters [aria-selected=true] {color:var(--red);border-bottom-color:var(--red);font-weight:600}
+.inbox-scroll {overflow-x:auto}
+#inbox-messages td:last-child {white-space:nowrap;font-variant-numeric:tabular-nums}

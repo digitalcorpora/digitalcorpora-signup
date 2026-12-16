@@ -221,3 +221,10 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Signup service local state and deployment artifacts
+.venv/
+.aws-sam/
+.env*
+samconfig.toml
+.tmp/

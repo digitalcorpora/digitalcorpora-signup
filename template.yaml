@@ -1,0 +1,172 @@
+# Provisions the standalone request service and its administrator console.
+# One HTTPS API serves the existing public form and the protected console.
+# Cognito hosts sign-in and restricts registration to administrator provisioning.
+# A scheduled worker drives the durable email queue and three-day reminders.
+# Retained private storage holds requests, versioned templates and archived mail.
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Parameters:
+  FormOrigins:
+    Type: CommaDelimitedList
+    Default: https://v2.digitalcorpora.org
+  DomainPrefix:
+    Type: String
+    Description: Available Cognito hosted domain prefix
+  SesSender:
+    Type: String
+    Description: SES verified sending email address
+  DailyLimit:
+    Type: Number
+    Default: 100
+    MinValue: 1
+Globals:
+  Function:
+    Runtime: python3.13
+    CodeUri: service/
+    MemorySize: 512
+    Environment:
+      Variables:
+        REQUEST_TABLE: !Ref Requests
+        ARCHIVE_BUCKET: !Ref Archive
+        ADMIN_URL: !Sub 'https://${Api}.execute-api.${AWS::Region}.${AWS::URLSuffix}'
+Resources:
+  Requests:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions: [{AttributeName: pk, AttributeType: S}]
+      KeySchema: [{AttributeName: pk, KeyType: HASH}]
+      TimeToLiveSpecification: {AttributeName: expires_at, Enabled: true}
+  Passwords:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions: [{AttributeName: pk, AttributeType: S}]
+      KeySchema: [{AttributeName: pk, KeyType: HASH}]
+      SSESpecification: {SSEEnabled: true}
+  Archive:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      VersioningConfiguration: {Status: Enabled}
+      BucketEncryption:
+        ServerSideEncryptionConfiguration: [{ServerSideEncryptionByDefault: {SSEAlgorithm: AES256}}]
+      PublicAccessBlockConfiguration: {BlockPublicAcls: true, IgnorePublicAcls: true, BlockPublicPolicy: true, RestrictPublicBuckets: true}
+  Pool:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      AdminCreateUserConfig: {AllowAdminCreateUserOnly: true}
+      UsernameConfiguration: {CaseSensitive: false}
+  Administrators:
+    Type: AWS::Cognito::UserPoolGroup
+    Properties: {UserPoolId: !Ref Pool, GroupName: administrators}
+  Domain:
+    Type: AWS::Cognito::UserPoolDomain
+    Properties: {UserPoolId: !Ref Pool, Domain: !Ref DomainPrefix}
+  Client:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      UserPoolId: !Ref Pool
+      GenerateSecret: false
+      AllowedOAuthFlowsUserPoolClient: true
+      AllowedOAuthFlows: [code]
+      AllowedOAuthScopes: [openid, aws.cognito.signin.user.admin]
+      SupportedIdentityProviders: [COGNITO]
+      CallbackURLs: [!Sub 'https://${Api}.execute-api.${AWS::Region}.${AWS::URLSuffix}/callback']
+      LogoutURLs: [!Sub 'https://${Api}.execute-api.${AWS::Region}.${AWS::URLSuffix}/admin']
+  Api:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      Name: !Ref AWS::StackName
+      ProtocolType: HTTP
+      CorsConfiguration: {AllowOrigins: !Ref FormOrigins, AllowMethods: [GET, POST], AllowHeaders: [content-type]}
+  Stage:
+    Type: AWS::ApiGatewayV2::Stage
+    Properties: {ApiId: !Ref Api, StageName: '$default', AutoDeploy: true}
+  Web:
+    Type: AWS::Serverless::Function
+    Metadata: {BuildMethod: makefile}
+    Properties:
+      Handler: api.handler
+      Timeout: 29
+      Environment:
+        Variables:
+          CLIENT_ID: !Ref Client
+          POOL_ID: !Ref Pool
+          COGNITO_URL: !Sub 'https://${DomainPrefix}.auth.${AWS::Region}.amazoncognito.com'
+          FORM_ORIGINS: !Join [',', !Ref FormOrigins]
+          DAILY_LIMIT: !Ref DailyLimit
+      Policies:
+        - Statement:
+          - Effect: Allow
+            Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:Scan, dynamodb:UpdateItem]
+            Resource: !GetAtt Requests.Arn
+          - Effect: Allow
+            Action: [cognito-idp:AdminGetUser, cognito-idp:AdminListGroupsForUser, cognito-idp:ListUsersInGroup]
+            Resource: !GetAtt Pool.Arn
+          - Effect: Allow
+            Action: s3:GetObject
+            Resource: [!Sub '${Archive.Arn}/templates/approval.txt', !Sub '${Archive.Arn}/email/*']
+  Integration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties: {ApiId: !Ref Api, IntegrationType: AWS_PROXY, PayloadFormatVersion: '2.0', IntegrationUri: !GetAtt Web.Arn}
+  Route:
+    Type: AWS::ApiGatewayV2::Route
+    Properties: {ApiId: !Ref Api, RouteKey: '$default', Target: !Sub 'integrations/${Integration}'}
+  Invoke:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref Web
+      Principal: apigateway.amazonaws.com
+      Action: lambda:InvokeFunction
+      SourceArn: !Sub 'arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/*'
+  Worker:
+    Type: AWS::Serverless::Function
+    Metadata: {BuildMethod: makefile}
+    Properties:
+      Handler: mailworker.handler
+      Timeout: 120
+      Environment:
+        Variables:
+          POOL_ID: !Ref Pool
+          SES_SENDER: !Ref SesSender
+          PASSWORD_TABLE: !Ref Passwords
+      Events:
+        Poll:
+          Type: Schedule
+          Properties: {Schedule: 'rate(1 minute)'}
+      Policies:
+        - Statement:
+          - Effect: Allow
+            Action: [dynamodb:GetItem, dynamodb:Scan, dynamodb:PutItem, dynamodb:ConditionCheckItem]
+            Resource: !GetAtt Requests.Arn
+          - Effect: Allow
+            Action: s3:GetObjectVersion
+            Resource: !Sub '${Archive.Arn}/templates/approval.txt'
+          - Effect: Allow
+            Action: [s3:GetObject,s3:PutObject]
+            Resource: !Sub '${Archive.Arn}/email/*'
+          - Effect: Allow
+            Action: s3:ListBucket
+            Resource: !GetAtt Archive.Arn
+          - Effect: Allow
+            Action: dynamodb:GetItem
+            Resource: !GetAtt Passwords.Arn
+          - Effect: Allow
+            Action: cognito-idp:ListUsersInGroup
+            Resource: !GetAtt Pool.Arn
+          - Effect: Allow
+            Action: ses:SendRawEmail
+            Resource: !Sub 'arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/*'
+            Condition: {StringEquals: {'ses:FromAddress': !Ref SesSender}}
+Outputs:
+  FormEndpoint: {Value: !Sub 'https://${Api}.execute-api.${AWS::Region}.${AWS::URLSuffix}/requests'}
+  AdminDashboard: {Value: !Sub 'https://${Api}.execute-api.${AWS::Region}.${AWS::URLSuffix}/admin'}
+  UserPool: {Value: !Ref Pool}
+  PrivateBucket: {Value: !Ref Archive}
+  SolutionPasswordTable: {Value: !Ref Passwords}

@@ -1,0 +1,138 @@
+# Creates an isolated instructor-request service in an explicitly selected AWS account.
+# The public function validates and saves requests; a stream worker sends SMTP mail.
+# Provisioned DynamoDB capacity bounds the normal free-tier request/storage workload.
+# The SMTP secret is supplied by ARN and is not created or populated by this template.
+# No customer VPC, NAT gateway, SES, API Gateway, or CloudFront resources are used.
+# Deployment and email acceptance testing require separate account authorization.
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: DigitalCorpora instructor requests with DynamoDB and SMTP
+Parameters:
+  SMTPSecretArn:
+    Type: String
+    AllowedPattern: 'arn:aws:secretsmanager:[a-z0-9-]+:[0-9]{12}:secret:.+'
+    Description: Existing SMTP credential secret in this account and region
+  AllowedOrigins:
+    Type: CommaDelimitedList
+    Default: https://digitalcorpora.org,https://www.digitalcorpora.org
+  DailyRequestLimit:
+    Type: Number
+    Default: 100
+    MinValue: 1
+    MaxValue: 10000
+  RetentionDays:
+    Type: Number
+    Default: 365
+    MinValue: 1
+    MaxValue: 3650
+Resources:
+  Requests:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BillingMode: PROVISIONED
+      AttributeDefinitions:
+        - AttributeName: pk
+          AttributeType: S
+      KeySchema:
+        - AttributeName: pk
+          KeyType: HASH
+      ProvisionedThroughput:
+        ReadCapacityUnits: 2
+        WriteCapacityUnits: 2
+      SSESpecification:
+        SSEEnabled: true
+      TimeToLiveSpecification:
+        AttributeName: expires_at
+        Enabled: true
+      StreamSpecification:
+        StreamViewType: KEYS_ONLY
+  Submit:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: python3.13
+      Architectures: [arm64]
+      CodeUri: ../.aws-sam/form/
+      Handler: app.submit_handler
+      MemorySize: 256
+      Timeout: 15
+      ReservedConcurrentExecutions: 2
+      FunctionUrlConfig:
+        AuthType: NONE
+        Cors:
+          AllowOrigins: !Ref AllowedOrigins
+          AllowMethods: [POST]
+          AllowHeaders: [content-type]
+          MaxAge: 300
+      Environment:
+        Variables:
+          REQUEST_TABLE: !Ref Requests
+          SMTP_SECRET_ID: !Ref SMTPSecretArn
+          ALLOWED_ORIGINS: !Join [',', !Ref AllowedOrigins]
+          DAILY_REQUEST_LIMIT: !Ref DailyRequestLimit
+          RETENTION_DAYS: !Ref RetentionDays
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem]
+              Resource: !GetAtt Requests.Arn
+  Notify:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: python3.13
+      Architectures: [arm64]
+      CodeUri: ../.aws-sam/form/
+      Handler: app.notify_handler
+      MemorySize: 256
+      Timeout: 30
+      Environment:
+        Variables:
+          REQUEST_TABLE: !Ref Requests
+          SMTP_SECRET_ID: !Ref SMTPSecretArn
+          ALLOWED_ORIGINS: !Join [',', !Ref AllowedOrigins]
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:UpdateItem]
+              Resource: !GetAtt Requests.Arn
+            - Effect: Allow
+              Action: [secretsmanager:GetSecretValue]
+              Resource: !Ref SMTPSecretArn
+            - Effect: Allow
+              Action: [dynamodb:GetRecords, dynamodb:GetShardIterator, dynamodb:DescribeStream]
+              Resource: !GetAtt Requests.StreamArn
+            - Effect: Allow
+              Action: [dynamodb:ListStreams]
+              Resource: '*'
+      Events:
+        NewRequest:
+          Type: DynamoDB
+          Properties:
+            Stream: !GetAtt Requests.StreamArn
+            StartingPosition: TRIM_HORIZON
+            BatchSize: 1
+            # Lease contention may retry until expiry; SMTP sends are separately capped.
+            MaximumRetryAttempts: -1
+            MaximumRecordAgeInSeconds: 3600
+            FunctionResponseTypes: [ReportBatchItemFailures]
+            FilterCriteria:
+              Filters:
+                - Pattern: '{"eventName":["INSERT"],"dynamodb":{"Keys":{"pk":{"S":[{"prefix":"REQUEST#"}]}}}}'
+  SubmitLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${Submit}
+      RetentionInDays: 14
+  NotifyLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${Notify}
+      RetentionInDays: 14
+Outputs:
+  FormEndpoint:
+    Value: !GetAtt SubmitUrl.FunctionUrl
+  RequestTable:
+    Value: !Ref Requests
+  NotificationFunction:
+    Value: !Ref Notify

@@ -1,0 +1,49 @@
+/* Layout and colors for the Digital Corpora solution request workflow.
+ * Pure supplies the base form, button, menu, and table components.
+ * The application shares this skin between applicant, inbox and reviewer views.
+ * Flexible columns collapse on small screens; wide tables scroll in their region.
+ * Native controls retain visible labels, keyboard focus and validation behavior.
+ */
+:root { color-scheme: light; --ink:#252526; --red:#851b22; --rule:#d9d7d4; --blue:#183b70 }
+* { box-sizing:border-box }
+body { margin:0; color:var(--ink); background:#fff; font:1rem/1.55 system-ui,sans-serif }
+a { color:var(--blue); text-underline-offset:.18em }
+a:hover { text-decoration-thickness:2px }
+:focus-visible { outline:3px solid #3766a7; outline-offset:3px }
+.wrap { width:min(66rem,calc(100% - 2rem)); margin-inline:auto }
+.mast { border-top:5px solid var(--red); border-bottom:1px solid var(--rule) }
+.mast .wrap { min-height:5rem; display:flex; gap:.8rem 1.6rem; align-items:center; justify-content:space-between; flex-wrap:wrap; padding-block:.8rem }
+.wordmark { font: bold 1.6rem/1.1 Georgia,serif; letter-spacing:-.035em; color:var(--red) }
+.pure-menu { width:auto }
+.pure-menu-list { display:flex; flex-wrap:wrap; gap:.25rem }
+.pure-menu-link { color:var(--blue); padding:.4rem .65rem; border-radius:3px }
+.pure-menu-link[aria-current=page] { background:#f2edef; color:var(--red) }
+.titleband { background:#f6f5f4; border-bottom:1px solid var(--rule); padding-block:1.5rem }
+h1 { font:600 clamp(1.85rem,4vw,2.65rem)/1.14 Georgia,serif; color:var(--red); margin:0 }
+.content { padding-block:1.6rem 4rem }
+.content > :first-child { margin-top:0 }
+.pure-form { max-width:48rem }
+.form-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1.1rem 1.6rem; margin-bottom:1.25rem }
+.form-grid .wide {grid-column:1/-1}
+.pure-form label { display:block; font-weight:600; font-size:.94rem; margin:0 }
+.pure-form label.trap { display:none }
+.pure-form label :is(input,select,textarea) { display:block; width:100%; margin-top:.35rem; padding:.6rem .7rem; border:1px solid #9c9a98; border-radius:3px; box-shadow:none; font-weight:400; background:white; color:var(--ink) }
+.pure-form select { height:auto }
+.pure-form textarea { resize:vertical }
+.pure-button { border:1px solid var(--rule); border-radius:3px; background:#f5f4f2; color:var(--ink); white-space:normal; text-align:start }
+.pure-button-primary { background:var(--red); border-color:var(--red); color:white }
+.pure-button:focus-visible,.pure-form :is(input,select,textarea):focus-visible { outline:3px solid #3766a7; outline-offset:2px }
+.login { max-width:22rem }
+.login label,.decision textarea { margin-bottom:1rem }
+div[role=region] { overflow:auto; margin:1.25rem 0 2rem }
+.pure-table { width:100%; border-color:var(--rule); font-size:.94rem }
+.pure-table caption { text-align:left; color:var(--red); font:600 1.4rem Georgia,serif; padding:0 0 .6rem }
+.pure-table thead { background:#f2f1ef }
+.pure-table td,.pure-table th { padding:.65rem .8rem; text-align:start; vertical-align:top }
+.inbox { list-style:none; padding:0; margin:1.4rem 0; border-top:1px solid var(--rule) }
+.inbox li { padding:.8rem 0; border-bottom:1px solid var(--rule); display:grid; grid-template-columns:minmax(12rem,1.2fr) minmax(11rem,1fr) auto; gap:.3rem 1rem; align-items:baseline }
+.inbox a { font-weight:600 }
+.inbox span, time { color:#525052; font-size:.9rem; overflow-wrap:anywhere }
+time { font-variant-numeric:tabular-nums }
+pre { padding:1.2rem; background:#f6f5f4; border-left:3px solid var(--red); white-space:pre-wrap; overflow-wrap:anywhere }
+@media(max-width:42rem) { .form-grid,.inbox li { grid-template-columns:minmax(0,1fr) } .mast .wrap { gap:.5rem } .pure-menu-link {padding:.3rem .45rem} }

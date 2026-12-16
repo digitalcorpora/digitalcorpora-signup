@@ -1,0 +1,9 @@
+# Runtime libraries for the two independent instructor-request Lambda handlers.
+# Pydantic models validate public submissions, stored records, and SMTP secrets.
+# Email validation checks address syntax without making eligibility decisions.
+# Boto3 accesses the request table and the existing SMTP credential secret.
+# SMTP itself uses Python's standard library with verified TLS.
+# Packaging installs these dependencies into the deployment bundle, never the site.
+pydantic==2.14.1
+email-validator==2.3.0
+boto3==1.43.116

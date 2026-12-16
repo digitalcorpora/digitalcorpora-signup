@@ -1,0 +1,7 @@
+# Contact configuration for the applicant form in the local preview.
+# The website supplies this setting through its Zola configuration.
+# Keep the public role address in sync when changing the contact link.
+# This file contains no account identifiers or private settings.
+# The preview reads the extra table when rendering the form.
+[extra]
+contact_email = "corpora-admin@digitalcorpora.org"

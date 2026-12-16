@@ -1,0 +1,14 @@
+{
+  "request_id": "ee297d1a-1b37-4b9f-a986-44404e8c4076",
+  "name": "Example Instructor",
+  "email": "faculty@example.edu",
+  "institution": "Example University",
+  "role": "Digital forensics instructor",
+  "profile_url": "https://example.edu/faculty/instructor",
+  "subject": "Instructor materials request",
+  "undergraduates": 32,
+  "graduates": 8,
+  "in_united_states": true,
+  "message": "Please provide instructor materials for our digital forensics course.",
+  "website": ""
+}

@@ -1,0 +1,23 @@
+{#
+Instructor-request form replacing the old Contact Form 7 integration.
+Browser constraints improve feedback while the Lambda repeats validation.
+An unset endpoint exposes an honest email fallback and disables submission.
+No SMTP credentials, eligibility decisions, or passwords reach the browser.
+A hidden honeypot and stable submission ID support abuse and retry handling.
+#}
+<section class="request-form"><h2>Request instructor materials</h2><p>Use your institutional email address and a public page identifying your teaching or training role. Requests are reviewed before any password is provided.</p>
+{% if config.extra.form_endpoint == "" %}<p class="form-notice">Online requests are temporarily unavailable. Please email <a href="mailto:{{ config.extra.contact_email }}">{{ config.extra.contact_email }}</a> with your name, institution, role, and faculty or course URL.</p>{% endif %}
+<form id="instructor-request" data-endpoint="{{ config.extra.form_endpoint }}"><div class="form-grid">
+<label>Your name <input name="name" autocomplete="name" required minlength="2" maxlength="160"></label>
+<label>Institutional email <input name="email" type="email" autocomplete="email" required maxlength="254"></label>
+<p class="wide">If you cannot use an institutional email address, contact <a href="mailto:{{ config.extra.contact_email }}">{{ config.extra.contact_email }}</a> to request access.</p>
+<label>Institution <input name="institution" autocomplete="organization" required minlength="2" maxlength="250"></label>
+<label>Your role or title <input name="role" autocomplete="organization-title" required minlength="2" maxlength="160"></label>
+<label class="wide">Faculty, course, or institutional profile URL <input name="profile_url" type="url" required maxlength="1000" placeholder="https://your-institution.edu/your-profile"></label>
+<label class="wide">Subject <input name="subject" maxlength="200" value="Instructor materials request"></label>
+<label>Undergraduate students benefiting this year <input name="undergraduates" type="number" min="0" max="1000000" step="1" value="0" required></label>
+<label>Graduate students benefiting this year <input name="graduates" type="number" min="0" max="1000000" step="1" value="0" required></label>
+<label>Are you in the United States? <select name="in_united_states" required><option value="">Select an answer</option><option value="true">Yes</option><option value="false">No</option></select></label>
+<label class="wide">Your message <textarea name="message" rows="5" maxlength="5000" required minlength="10"></textarea></label>
+<label class="trap" aria-hidden="true">Leave this field blank <input name="website" tabindex="-1" autocomplete="off"></label>
+</div><button type="submit" {% if config.extra.form_endpoint == "" %}disabled{% endif %}>Send request <span aria-hidden="true">→</span></button><p id="request-status" role="status" aria-live="polite"></p><p><small>Your details will be stored for handling your request and emailed to the project administrator.</small></p></form><noscript><p>Please email <a href="mailto:{{ config.extra.contact_email }}">{{ config.extra.contact_email }}</a> to request instructor materials.</p></noscript></section>
