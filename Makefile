@@ -44,3 +44,25 @@ local-domain-check:
 .PHONY: local-admin-entry-check
 local-admin-entry-check:
 	PYTHONPATH=service $(PYTHON) -m pytest -q tests/local_stack.py::test_admin_add_applicant
+
+# Optional operator SSO. OP_BYPASS_AWS skips the shell's 1Password picker.
+# AWS_PROFILE and AWS_CONFIG_FILE select the private profile and its region.
+# AWS_SHARED_CREDENTIALS_FILE and AWS_EC2_METADATA_DISABLED isolate credentials.
+# AWS_IGNORE_CONFIGURED_ENDPOINT_URLS keeps AWS calls off inherited test endpoints.
+# dev/aws.envrc clears inherited AWS key, token, role, container and region settings.
+.PHONY: aws-env-check aws-sso-login aws-identity
+aws-env-check:
+	@cmp -s dev/aws.envrc .envrc || { echo "Review and install dev/aws.envrc (see README.md)." >&2; exit 1; }
+	@direnv exec "$(CURDIR)" sh -ec '\
+		test "$$OP_BYPASS_AWS" = 1; \
+		test "$$AWS_PROFILE" = digitalcorpora-signup; \
+		test "$$AWS_IGNORE_CONFIGURED_ENDPOINT_URLS" = true; \
+		test "$$AWS_CONFIG_FILE" -ef var/aws-config && \
+		aws configure get sso_account_id | grep -Ex "[0-9]{12}" || \
+			{ echo "Configure signup SSO (see README.md)." >&2; exit 1; }'
+
+aws-sso-login: aws-env-check
+	direnv exec "$(CURDIR)" aws sso login --profile digitalcorpora-signup
+
+aws-identity: aws-env-check
+	direnv exec "$(CURDIR)" aws sts get-caller-identity --profile digitalcorpora-signup --query '{Account:Account,Arn:Arn}' --output json --no-cli-pager
