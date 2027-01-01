@@ -22,6 +22,19 @@ def port():
         return s.getsockname()[1]
 
 
+@pytest.fixture(scope="session", autouse=True)
+def local_aws():
+    # Botocore reads the operator's profile even with explicit test credentials.
+    with pytest.MonkeyPatch.context() as env:
+        for key in list(os.environ):
+            if key.startswith("AWS_"):
+                env.delenv(key)
+        env.setenv("AWS_CONFIG_FILE", os.devnull)
+        env.setenv("AWS_SHARED_CREDENTIALS_FILE", os.devnull)
+        env.setenv("AWS_EC2_METADATA_DISABLED", "true")
+        yield
+
+
 @pytest.fixture(scope="session")
 def endpoints(tmp_path_factory):
     root = tmp_path_factory.mktemp("services")

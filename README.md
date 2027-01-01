@@ -47,7 +47,36 @@ make browser DYNAMODB_JAR=/path/to/DynamoDBLocal.jar MINIO_BIN=/path/to/minio CH
 make package
 ```
 
-`make check` lints the SAM template and exercises the workflow with disposable DynamoDB Local and MinIO processes. `make package` builds both Lambda bundles under `.aws-sam/build/` with Linux x86-64 wheels. The browser check follows an authenticated email deep link, submits a preset rejection, and opens decision history at mobile width. It supplies a synthetic authenticated identity in place of live Cognito. Build outputs, local settings and private records do not belong in Git.
+`make check` lints the SAM template and exercises the workflow with disposable DynamoDB Local and MinIO processes. The test fixtures clear inherited AWS settings and ignore operator profiles. `make package` builds both Lambda bundles under `.aws-sam/build/` with Linux x86-64 wheels. The browser check follows an authenticated email deep link, submits a preset rejection, and opens decision history at mobile width. It supplies a synthetic authenticated identity in place of live Cognito. Build outputs, local settings and private records do not belong in Git.
+
+## AWS CLI sign-in for operators
+
+Local development needs no AWS account. For operator access, install AWS CLI v2
+and enable the direnv hook in your shell. Get the IAM Identity Center start URL,
+SSO region, account ID, permission set and service region from the operator.
+These identities are separate from the Cognito accounts used to review requests.
+
+From the checkout root, review [dev/aws.envrc](dev/aws.envrc) before installing
+it. If you already have an `.envrc`, compare it first. The copy below preserves
+an existing file. The Make targets expect a matching copy.
+
+```sh
+mkdir -p var
+cp -n dev/aws.envrc .envrc
+direnv allow .
+direnv exec . aws configure sso --profile digitalcorpora-signup
+make aws-env-check
+make aws-identity
+```
+
+Use `digitalcorpora-signup` as the SSO session name. Choose the designated
+account and permission set. The wizard signs you in and saves settings to
+ignored `var/aws-config`. Keep that file private. The CLI manages its own token
+cache outside the checkout. `make aws-env-check` checks the directory settings
+and prints the configured 12-digit account ID offline. Verify the live account and role
+from `make aws-identity` before using AWS. To renew access, use `make aws-sso-login`
+or simply `aws sso login` in the directory. Leaving the directory restores the
+previous shell environment.
 
 ## Configure a staging deployment
 
@@ -62,6 +91,13 @@ make package
 
 | Name | Purpose |
 |---|---|
+| `OP_BYPASS_AWS` | Tells compatible shell wrappers to skip the 1Password access-key picker in this directory |
+| `AWS_PROFILE`, `AWS_CONFIG_FILE` | Select the signup profile and its private configuration |
+| `AWS_SHARED_CREDENTIALS_FILE`, `AWS_EC2_METADATA_DISABLED` | Ignore the shared credentials file and EC2 metadata for operator commands |
+| `AWS_IGNORE_CONFIGURED_ENDPOINT_URLS` | Keep operator commands on AWS endpoints even when the shell has local emulator URLs |
+| `AWS_DEFAULT_PROFILE`, `AWS_REGION`, `AWS_DEFAULT_REGION` | Cleared by direnv so the signup profile determines the region and account |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, `AWS_SECURITY_TOKEN` | Inherited credentials cleared on entry |
+| `AWS_ROLE_ARN`, `AWS_ROLE_SESSION_NAME`, `AWS_WEB_IDENTITY_TOKEN_FILE`, `AWS_CONTAINER_CREDENTIALS_RELATIVE_URI`, `AWS_CONTAINER_CREDENTIALS_FULL_URI` | Inherited role and container credential sources cleared on entry |
 | `PYTHON_BOOT`, `PYTHON` | Python used to create the environment/package wheels, and interpreter used for local tests |
 | `DYNAMODB_JAR`, `MINIO_BIN` | Local integration-test executables |
 | `CHROME_BIN` | Installed Chrome executable for the browser check (optional when Playwright Chromium is installed) |
